@@ -23,7 +23,7 @@ class Role extends SpatieRole
      */
     public static function definitions() : array
     {
-        return json_decode(Storage::get('role.json'), true) ?? [];
+        return json_decode(Storage::get('roles.json'), true) ?? [];
     }
 
     /**
