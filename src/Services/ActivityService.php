@@ -6,6 +6,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\Request;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\Log;
+use Laracroft\Objects\FilterObject;
 use Laracroft\Resources\ActivityCollection;
 use Laracroft\Resources\ActivityResource;
 
@@ -16,7 +17,7 @@ class ActivityService
      */
     public static function getAll(Request $request) : ActivityCollection
     {
-        $items = (int)$request->query('items', 5);
+        $items = FilterObject::items($request->query('items'));
         $search = $request->query('search');
         $sortField = $request->query('sField', 'created_at');
         $sortDirection = $request->query('sDir', 'desc');
@@ -75,7 +76,7 @@ class ActivityService
                     ->paginate($items)
             );
         } catch (\Exception $exception) {
-            Log::error('Activity search error: ' . $exception->getMessage());
+            Log::error('Activity search error.', ['exceptionType' => $exception::class]);
 
             return new ActivityCollection(new LengthAwarePaginator([], 0, $items, 1));
         }
@@ -91,8 +92,9 @@ class ActivityService
 
             return true;
         } catch (\Exception $exception) {
-            Log::error('Activity delete error: ' . $exception->getMessage(), [
-                'activity_id' => $activity->id,
+            Log::error('Activity delete error.', [
+                'exceptionType' => $exception::class,
+                'activity_id'   => $activity->id,
             ]);
 
             return false;
@@ -106,12 +108,14 @@ class ActivityService
     {
         $activityModel = config('activitylog.activity_model');
         $userModel = self::userModel();
-        $userTable = $userModel::query()->getModel()->getTable();
+        $user = $userModel::query()->getModel();
+        $userTable = $user->getTable();
+        $causerType = $user->getMorphClass();
 
         return $activityModel::with('causer')
-            ->leftJoin($userTable, function ($join) use ($activityModel, $userTable) {
+            ->leftJoin($userTable, function ($join) use ($causerType, $userTable) {
                 $join->on('activity_log.causer_id', '=', "{$userTable}.id")
-                    ->where('activity_log.causer_type', '=', $activityModel);
+                    ->where('activity_log.causer_type', '=', $causerType);
             })
             ->select('activity_log.*');
     }

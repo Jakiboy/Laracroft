@@ -8,6 +8,18 @@ class FilterObject
     public const array ALLOWED_SORT_FIELDS   = [];
     public const array ALLOWED_FILTER_FIELDS = [];
     public const bool ALLOW_FILTER_WILDCARD = true;
+    public const int DEFAULT_ITEMS = 5;
+    public const int MAX_ITEMS = 500;
+
+    /**
+     * @inheritdoc
+     */
+    public static function items(mixed $value, int $default = self::DEFAULT_ITEMS) : int
+    {
+        $items = is_numeric($value) ? (int)$value : 0;
+
+        return $items < 1 ? $default : min($items, self::MAX_ITEMS);
+    }
 
     /**
      * @inheritdoc
@@ -49,7 +61,7 @@ class FilterObject
         }
 
         return new static(
-            items: isset($query['items']) && $query['items'] !== '' ? (int)$query['items'] : 5,
+            items: self::items($query['items'] ?? null),
             search: $search,
             sortField: $sortField,
             sortDir: $sortDir,

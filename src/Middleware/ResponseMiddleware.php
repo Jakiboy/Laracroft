@@ -14,6 +14,13 @@ class ResponseMiddleware
     public function handle(Request $request, Closure $next) : Response
     {
         $request->headers->set('Accept', 'application/json');
-        return $next($request);
+
+        $response = $next($request);
+
+        if ( !$response->headers->has('X-Content-Type-Options') ) {
+            $response->headers->set('X-Content-Type-Options', 'nosniff');
+        }
+
+        return $response;
     }
 }

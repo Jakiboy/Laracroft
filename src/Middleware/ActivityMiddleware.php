@@ -114,10 +114,12 @@ class ActivityMiddleware
             }
 
         } catch (\Throwable $e) {
-            Log::error('Activity middleware logging error: ' . $e->getMessage(), [
-                'method' => $request->getMethod(),
-                'url'    => $request->fullUrl(),
-                'route'  => $request->route()?->getName()
+            // Avoid raw messages and full URLs: they may contain signed tokens or personal data.
+            $route = $request->route();
+            Log::error('Activity middleware logging error.', [
+                'exceptionType' => $e::class,
+                'method'        => $request->getMethod(),
+                'route'         => $route?->getName() ?? $route?->uri(),
             ]);
         }
     }

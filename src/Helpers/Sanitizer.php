@@ -53,27 +53,12 @@ class Sanitizer
         $content = preg_replace('/vbscript:/i', '', $content);
         $content = preg_replace('/data:/i', '', $content);
 
-        // SQL injection patterns
-        $sql = [
-            '/\b(SELECT|INSERT|UPDATE|DELETE|DROP|CREATE|ALTER|EXEC|EXECUTE|UNION|SCRIPT|DECLARE|CAST|CONVERT|CHAR|ASCII|SUBSTRING)\b/i',
-            '/--/',
-            '/\/\*.*?\*\//',
-            '/;/',
-            '/\bOR\s+[\w\d\'"]*\s*=\s*[\w\d\'"]*\s*(--|\#|\/\*)/i',
-            '/\bAND\s+[\w\d\'"]*\s*=\s*[\w\d\'"]*\s*(--|\#|\/\*)/i',
-            '/\b(OR|AND)\s+[\d\'"]+\s*=\s*[\d\'"]+/i',
-            '/\b(UNION|SELECT).*?(FROM|WHERE)/i',
-            '/[\'"]\s*(OR|AND)\s+[\d\'"]+\s*=\s*[\d\'"]+/i',
-            '/\b(exec|execute|sp_|xp_)/i',
-        ];
-
-        foreach ($sql as $pattern) {
-            $content = preg_replace($pattern, '', $content);
-        }
+        // SQL injection is handled by parameter binding; content is not rewritten here
 
         // Safe tags
         $allowedTags = is_array($allowed) ? implode('', $allowed) : $allowed;
         $content = strip_tags($content, $allowedTags);
+        $content = self::attributes($content);
 
         // Limit to $limit plain-text characters
         if ( $limit > 0 && mb_strlen(strip_tags($content)) > $limit ) {
@@ -81,6 +66,74 @@ class Sanitizer
         }
 
         return $content;
+    }
+
+    /**
+     * Keep only safe attributes on allowed tags.
+     */
+    private static function attributes(string $content) : string
+    {
+        if ( !str_contains($content, '<') ) {
+            return $content;
+        }
+
+        $previous = libxml_use_internal_errors(true);
+        $document = new \DOMDocument('1.0', 'UTF-8');
+        $loaded = $document->loadHTML(
+            '<?xml encoding="UTF-8"><div>' . $content . '</div>',
+            LIBXML_HTML_NOIMPLIED | LIBXML_HTML_NODEFDTD | LIBXML_NONET
+        );
+        libxml_clear_errors();
+        libxml_use_internal_errors($previous);
+
+        $root = $document->getElementsByTagName('div')->item(0);
+        if ( !$loaded || !$root ) {
+            return strip_tags($content);
+        }
+
+        foreach ((new \DOMXPath($document))->query('.//*', $root) as $element) {
+            foreach (iterator_to_array($element->attributes) as $attribute) {
+                $name = strtolower($attribute->nodeName);
+                $keep = $name === 'class'
+                    || ($element->nodeName === 'a' && in_array($name, ['title', 'target', 'rel'], true))
+                    || ($element->nodeName === 'a' && $name === 'href' && self::isSafeUrl($attribute->nodeValue));
+
+                if ( !$keep ) {
+                    $element->removeAttribute($attribute->nodeName);
+                }
+            }
+
+            if ( $element->nodeName === 'a' && $element->getAttribute('target') === '_blank' ) {
+                $element->setAttribute('rel', 'noopener noreferrer');
+            }
+        }
+
+        $html = '';
+        foreach ($root->childNodes as $child) {
+            $html .= $document->saveHTML($child);
+        }
+
+        return $html;
+    }
+
+    /**
+     * Allow relative URLs and http(s), mailto and tel schemes only.
+     */
+    private static function isSafeUrl(string $url) : bool
+    {
+        $url = preg_replace('/[\t\n\r]+/', '', trim($url, "\x00..\x20"));
+        $colon = strpos($url, ':');
+
+        if ( $colon === false ) {
+            return true;
+        }
+
+        $delimiter = strcspn($url, '/?#');
+        if ( $delimiter < $colon ) {
+            return true;
+        }
+
+        return in_array(strtolower(substr($url, 0, $colon)), ['http', 'https', 'mailto', 'tel'], true);
     }
 
     /**

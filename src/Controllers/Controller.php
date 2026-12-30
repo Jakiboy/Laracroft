@@ -40,6 +40,13 @@ abstract class Controller
     protected function exception(Throwable $exception) : Response
     {
         $status = method_exists($exception, 'getStatus') ? (int)$exception->getStatus() : 500;
-        return $this->error(message: $exception->getMessage(), code: $status);
+        $message = $exception->getMessage();
+
+        // Never expose internal failure details in production responses
+        if ( $status >= 500 && !config('app.debug') ) {
+            $message = __('global.api.unexpected');
+        }
+
+        return $this->error(message: $message, code: $status);
     }
 }

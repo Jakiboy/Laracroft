@@ -3,6 +3,7 @@
 namespace Laracroft\Services;
 
 use Laracroft\Models\Role;
+use Laracroft\Objects\FilterObject;
 use Laracroft\Helpers\Permission as PermissionHelper;
 use Laracroft\Resources\RoleCollection;
 use Laracroft\Resources\RoleResource;
@@ -19,7 +20,7 @@ class RoleService
 	 */
 	public static function getAll(Request $request) : RoleCollection
 	{
-		$items = (int)$request->query('items', 5);
+		$items = FilterObject::items($request->query('items'));
 		$search = $request->query('search');
 		$protected = array_keys(array_filter(Role::definitions(), fn($role) => $role['protected'] ?? false));
 
@@ -155,7 +156,7 @@ class RoleService
 			self::purgeCache();
 			return true;
 		} catch (\Exception $e) {
-			Log::error('Error syncing permissions: ' . $e->getMessage());
+			Log::error('Error syncing permissions.', ['exceptionType' => $e::class]);
 			return false;
 		}
 	}

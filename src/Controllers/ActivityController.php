@@ -5,6 +5,7 @@ namespace Laracroft\Controllers;
 use Illuminate\Http\Request;
 use Laracroft\Helpers\Response;
 use Laracroft\Models\Activity;
+use Laracroft\Objects\FilterObject;
 use Laracroft\Requests\FilterableRequest;
 use Laracroft\Services\ActivityService;
 
@@ -32,7 +33,7 @@ class ActivityController extends Controller
     public function search(Request $request) : Response
     {
         $search = $request->query('q');
-        $items = (int)$request->query('items', 5);
+        $items = FilterObject::items($request->query('items'));
 
         if ( !$search ) {
             return $this->error('Search term is required', code: 400);
